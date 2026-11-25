@@ -25,8 +25,67 @@ let initPromise: Promise<boolean> | null = null;
 
 async function start(): Promise<boolean> {
   if (!(await trackingAllowed())) return false;
+  ensureFbcCookie();
   loadPixel();
   return true;
+}
+
+// Click ID (fbc). Meta ties a Lead to the ad that was clicked mainly through the _fbc cookie, which
+// the pixel only creates if fbclid is still in the address bar when fbevents.js loads. The pixel loads
+// late here (after the region check), and the visitor can already be on /quiz by then with the query
+// string gone, so leads were reaching Meta with no click ID (0% fbc in Events Manager, 25 Nov 2026).
+// Fix: read fbclid synchronously on first page load, keep it for the session, and write the _fbc
+// cookie ourselves (Meta's documented format fb.1.<ms timestamp>.<fbclid>) right before the pixel
+// loads. The pixel and Meta's hosted Conversions API both read that cookie. Stays behind the same
+// consent check as the pixel: nothing is written for visitors where tracking is off.
+const FBCLID_KEY = "capec_fbclid";
+const FBC_MAX_AGE_SECONDS = 90 * 24 * 60 * 60; // Meta's click-ID lifetime
+
+type StoredClick = { fbclid: string; ts: number };
+
+function captureFbclid(): void {
+  try {
+    const fbclid = new URLSearchParams(window.location.search).get("fbclid")?.trim();
+    if (!fbclid) return;
+    const stored: StoredClick = { fbclid, ts: Date.now() };
+    sessionStorage.setItem(FBCLID_KEY, JSON.stringify(stored));
+  } catch {
+    /* storage blocked: the pixel can still read fbclid itself if it loads before navigation */
+  }
+}
+
+function readStoredClick(): StoredClick | null {
+  try {
+    const raw = sessionStorage.getItem(FBCLID_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredClick;
+    return parsed?.fbclid ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+function ensureFbcCookie(): void {
+  if (typeof document === "undefined") return;
+  const click = readStoredClick();
+  if (!click) return;
+  // Already set for this click (by us or the pixel): leave it, so the original timestamp is kept.
+  if (readCookie("_fbc")?.endsWith(`.${click.fbclid}`)) return;
+  const value = `fb.1.${click.ts}.${click.fbclid}`;
+  const base = `_fbc=${encodeURIComponent(value)}; path=/; max-age=${FBC_MAX_AGE_SECONDS}; SameSite=Lax`;
+  // Prefer the registrable domain so www and the bare domain share it; fall back to host-only
+  // where the browser refuses that (e.g. preview hosts on a public suffix such as lovable.app).
+  const labels = window.location.hostname.split(".");
+  if (labels.length >= 2) {
+    document.cookie = `${base}; domain=.${labels.slice(-2).join(".")}`;
+    if (readCookie("_fbc") === value) return;
+  }
+  document.cookie = base;
 }
 
 function loadPixel(): void {
@@ -55,6 +114,8 @@ function loadPixel(): void {
 /** Call once per page load, from the browser. Safe to call repeatedly. */
 export function initMetaPixel(): void {
   if (typeof window === "undefined") return;
+  // Synchronous, before the async region check, while the ad's query string is still in the URL.
+  captureFbclid();
   initPromise ??= start();
 }
 
