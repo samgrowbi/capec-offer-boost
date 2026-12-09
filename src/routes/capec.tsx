@@ -856,12 +856,12 @@ export function Footer() {
             <p className="text-xs font-bold uppercase tracking-wide text-header-muted">Legal</p>
             <ul className="mt-4 space-y-3 text-sm">
               <li>
-                <a href="/privacy" className="text-header-foreground/90 transition-colors hover:text-signal">
+                <a href="https://capec.io/privacy" className="text-header-foreground/90 transition-colors hover:text-signal">
                   Privacy Policy
                 </a>
               </li>
               <li>
-                <a href="/terms" className="text-header-foreground/90 transition-colors hover:text-signal">
+                <a href="https://capec.io/tc" className="text-header-foreground/90 transition-colors hover:text-signal">
                   Terms of Service
                 </a>
               </li>
