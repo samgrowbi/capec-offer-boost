@@ -141,7 +141,8 @@ export function createLeadEventId(): string {
   return id;
 }
 
-function takeLeadEventId(): string | null {
+/** Reads and clears the pending lead event ID (shared by the Meta and LinkedIn lead events). */
+export function takeLeadEventId(): string | null {
   let id = pendingLeadEventId;
   try {
     id ??= sessionStorage.getItem(LEAD_EVENT_ID_KEY);
@@ -159,9 +160,9 @@ function takeLeadEventId(): string | null {
  * Without a pending ID (e.g. a direct visit or refresh of /thank-you) nothing fires, since there
  * is no matching lead and the event would only be a duplicate or a false conversion.
  */
-export async function trackMetaLead(eventId?: string): Promise<void> {
+export async function trackMetaLead(eventId: string | null | undefined): Promise<void> {
   if (typeof window === "undefined") return;
-  const id = eventId ?? takeLeadEventId();
+  const id = eventId;
   if (!id) return;
   initPromise ??= start();
   if (await initPromise) window.fbq?.("track", "Lead", {}, { eventID: id });

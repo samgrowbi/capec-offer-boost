@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { initMetaPixel } from "@/lib/meta-pixel";
+import { initLinkedInInsight } from "@/lib/linkedin-insight";
 import { initClarity } from "@/lib/clarity";
 import { captureAdName, captureTrafficSource } from "@/lib/traffic-source";
 
@@ -138,6 +139,7 @@ function RootComponent() {
 
   useEffect(() => {
     initMetaPixel();
+    initLinkedInInsight();
     initClarity();
     captureTrafficSource();
     captureAdName();

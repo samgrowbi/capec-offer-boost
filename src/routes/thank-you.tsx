@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { trackMetaLead } from "@/lib/meta-pixel";
+import { takeLeadEventId, trackMetaLead } from "@/lib/meta-pixel";
+import { trackLinkedInLead } from "@/lib/linkedin-insight";
 import { Navbar, Footer } from "./capec";
 
 export const Route = createFileRoute("/thank-you")({
@@ -21,7 +22,9 @@ export const Route = createFileRoute("/thank-you")({
 // land on /not-qualified instead — see that route — and never reach this page or this pixel call.
 function ThankYouPage() {
   useEffect(() => {
-    void trackMetaLead();
+    const eventId = takeLeadEventId();
+    void trackMetaLead(eventId);
+    void trackLinkedInLead(eventId);
   }, []);
 
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { createLeadEventId, trackMetaLead } from "@/lib/meta-pixel";
+import { createLeadEventId, takeLeadEventId, trackMetaLead } from "@/lib/meta-pixel";
+import { trackLinkedInLead } from "@/lib/linkedin-insight";
 import { z } from "zod";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 
@@ -121,7 +122,9 @@ export function LeadForm({ formId }: { formId: string }) {
       setStatus("error");
       return;
     }
+    takeLeadEventId(); // clear the pending copy; this form fires its events directly
     void trackMetaLead(eventId);
+    void trackLinkedInLead(eventId);
     setStatus("success");
   }
 
