@@ -38,6 +38,7 @@ export type Database = {
           utm_medium: string | null
           utm_source: string | null
         }
+        ComputedFields: never
         Insert: {
           additional_notes?: string | null
           brand_name: string
