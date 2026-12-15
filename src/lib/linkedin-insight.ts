@@ -9,7 +9,7 @@
 // dedupe it against a server-side (Conversions API) event if one is added later.
 import { trackingAllowed } from "@/lib/tracking-consent";
 
-const PARTNER_ID = "10593732"; // CapEc.io ad account 561425914
+const PARTNER_ID = "10299930";
 const QUALIFIED_LEAD_CONVERSION_ID = 32991730; // "Qualified lead", event-specific
 
 type Lintrk = ((...args: unknown[]) => void) & { q?: unknown[] };
