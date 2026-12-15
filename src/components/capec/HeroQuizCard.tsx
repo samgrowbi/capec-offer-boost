@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { evaluateQualification, QUALIFIED_STAGE, NOT_QUALIFIED_STAGE } from "@/lib/lead-qualification";
+import { setGoogleUserData } from "@/lib/google-enhanced-conversions";
 import { dialCodeFor, formatPhoneForSubmit, toPhoneDigits } from "@/lib/phone";
 import { z } from "zod";
 import {
@@ -216,6 +217,9 @@ export function HeroQuizCard() {
       setStatus("error");
       return;
     }
+    // Enhanced Conversions: hand the Google tag the visitor's email/phone before /thank-you loads, so
+    // the QLead conversion that page fires can still be matched when the ad-click cookie is gone.
+    if (result.qualified) setGoogleUserData(leadRow.email, leadRow.phone);
     // trackMetaLead() fires on /thank-you itself, not here, so only qualified visitors who actually
     // reach that page ever trigger it.
     void navigate({ to: result.qualified ? "/thank-you" : "/not-qualified" });
