@@ -121,3 +121,134 @@ export function getAdName(): string {
   }
   return adNameFrom(window.location.search);
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Full landing attribution, saved with every lead (database, sheet and Zapier).
+//
+// Added 2026-12-16 after a Facebook lead (Arman Muradyan, 15 Dec) arrived with "Lead Source:
+// Facebook" but no ad name, and nothing stored could say why: an ad click whose {{ad.name}} Meta
+// didn't fill in, or a plain link from the Facebook page / Instagram profile. Keeping the raw landing
+// UTMs, the click ID and the referring site answers that for future leads.
+//
+// Same rules as the lead source above: read from the page the visitor first lands on, kept for the
+// browser session, and a later landing that carries an ad signal replaces an earlier one without it.
+
+export type Attribution = {
+  utm_source: string;
+  utm_medium: string;
+  utm_campaign: string;
+  utm_content: string;
+  fbclid: string;
+  gclid: string;
+  referrer: string;
+  landing_page: string;
+};
+
+const ATTRIBUTION_KEY = "capec_attribution";
+
+function attributionFrom(search: string, referrer: string, path: string): Attribution {
+  const params = new URLSearchParams(search);
+  const get = (k: string) => (params.get(k) ?? "").trim().slice(0, 500);
+  let ref = "";
+  try {
+    // Origin + path only: never keep another site's query string.
+    if (referrer) {
+      const u = new URL(referrer);
+      ref = `${u.origin}${u.pathname}`.slice(0, 500);
+    }
+  } catch {
+    ref = "";
+  }
+  return {
+    utm_source: get("utm_source"),
+    utm_medium: get("utm_medium"),
+    utm_campaign: get("utm_campaign"),
+    utm_content: get("utm_content"),
+    fbclid: get("fbclid"),
+    gclid: get("gclid") || get("gbraid") || get("wbraid"),
+    referrer: ref,
+    landing_page: path.slice(0, 500),
+  };
+}
+
+const hasAdSignal = (a: Attribution) => Boolean(a.fbclid || a.gclid || a.utm_source);
+
+function readAttribution(): Attribution | null {
+  try {
+    const raw = window.sessionStorage.getItem(ATTRIBUTION_KEY);
+    return raw ? (JSON.parse(raw) as Attribution) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function captureAttribution(): void {
+  if (typeof window === "undefined") return;
+  const now = attributionFrom(window.location.search, document.referrer, window.location.pathname);
+  const stored = readAttribution();
+  // Keep the first landing, unless it had no ad signal and this one does. Internal navigation
+  // (no UTMs, no click ID) never replaces it.
+  if (stored && (hasAdSignal(stored) || !hasAdSignal(now))) return;
+  try {
+    window.sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(now));
+  } catch {
+    // Storage blocked — getAttribution() falls back to the current page.
+  }
+}
+
+export function getAttribution(): Attribution {
+  if (typeof window === "undefined") return attributionFrom("", "", "");
+  return (
+    readAttribution() ?? attributionFrom(window.location.search, document.referrer, window.location.pathname)
+  );
+}
+
+function readCookie(name: string): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match?.[1] ? decodeURIComponent(match[1]) : "";
+}
+
+/**
+ * Meta's click and browser cookies. Only present where the pixel is allowed to run (meta-pixel.ts
+ * writes _fbc behind the consent check), so nothing is sent for visitors where tracking is off.
+ */
+export function getMetaCookies(): { fbc: string; fbp: string } {
+  return { fbc: readCookie("_fbc"), fbp: readCookie("_fbp") };
+}
+
+/**
+ * Everything the lead destinations need, in one call at submit time.
+ * - `db`: the leads table's own UTM columns.
+ * - `sheet`: extra sheet-only columns.
+ * - `zapier`: fields for the Zap; map fbc/fbp to "Click ID (fbc)" / "Browser ID (fbp)" in its
+ *   Conversions API step so Meta can tie the server Lead to the ad click.
+ */
+export function getLeadAttribution() {
+  const a = getAttribution();
+  const { fbc, fbp } = getMetaCookies();
+  const orNull = (v: string) => v || null;
+  return {
+    db: {
+      utm_source: orNull(a.utm_source),
+      utm_medium: orNull(a.utm_medium),
+      utm_campaign: orNull(a.utm_campaign),
+    },
+    sheet: {
+      utm_content: orNull(a.utm_content),
+      fbclid: orNull(a.fbclid),
+      fbc: orNull(fbc),
+      referrer: orNull(a.referrer),
+      landing_page: orNull(a.landing_page),
+    },
+    zapier: {
+      utm_content: orNull(a.utm_content),
+      fbclid: orNull(a.fbclid),
+      fbc: orNull(fbc),
+      fbp: orNull(fbp),
+      referrer: orNull(a.referrer),
+      traffic_source: getTrafficSource(),
+      ad_name: orNull(getAdName()),
+    },
+  };
+}
