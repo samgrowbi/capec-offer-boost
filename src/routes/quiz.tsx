@@ -23,7 +23,7 @@ import shopifyLogo from "@/assets/capec/shopify-logo.svg";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { appendLeadToSheet } from "@/lib/leads-sheet.functions";
-import { getAdName, getTrafficSource } from "@/lib/traffic-source";
+import { getAdName, getLeadAttribution, getTrafficSource } from "@/lib/traffic-source";
 import { sendLeadToZapier } from "@/lib/zapier";
 import { createLeadEventId } from "@/lib/meta-pixel";
 import {
@@ -233,6 +233,7 @@ function QuizPage() {
     // rather than blocking progress earlier in the funnel.
     const result = evaluateQualification(answers);
     setStatus("submitting");
+    const attribution = getLeadAttribution();
     const leadRow = {
       brand_name: answers.businessName.trim(),
       business_country: answers.businessCountry,
@@ -250,9 +251,11 @@ function QuizPage() {
       lead_stage: result.qualified ? QUALIFIED_STAGE : NOT_QUALIFIED_STAGE,
       source_slug: "capec-quiz",
       offer: "first-deal-discount",
-      utm_source: utm.utm_source || null,
-      utm_medium: utm.utm_medium || null,
-      utm_campaign: utm.utm_campaign || null,
+      // This page's own UTMs if it was the ad landing, otherwise the first-touch ones (the ad usually
+      // lands on /capec, so the quiz URL alone often has none).
+      utm_source: utm.utm_source || attribution.db.utm_source,
+      utm_medium: utm.utm_medium || attribution.db.utm_medium,
+      utm_campaign: utm.utm_campaign || attribution.db.utm_campaign,
     };
     const { error } = await supabase.from("leads").insert(leadRow);
     // Shared with the pixel Lead on /thank-you so Meta can dedupe it against the Zapier/CAPI Lead.
@@ -261,8 +264,21 @@ function QuizPage() {
     // has a real "Qualified" column, and the sheet-sync function also uses lead_stage to route this
     // row to the right tab (Sheet1 vs NonQualified) — see leads-sheet.functions.ts.
     if (!error) {
-      void appendLeadToSheet({ data: { ...leadRow, qualified: result.qualified ? "Yes" : "No", traffic_source: getTrafficSource(), ad_name: getAdName() || null } }).catch(() => {});
-      sendLeadToZapier({ ...leadRow, qualified: result.qualified ? "Yes" : "No", event_id: eventId });
+      void appendLeadToSheet({
+        data: {
+          ...leadRow,
+          ...attribution.sheet,
+          qualified: result.qualified ? "Yes" : "No",
+          traffic_source: getTrafficSource(),
+          ad_name: getAdName() || null,
+        },
+      }).catch(() => {});
+      sendLeadToZapier({
+        ...leadRow,
+        ...attribution.zapier,
+        qualified: result.qualified ? "Yes" : "No",
+        event_id: eventId,
+      });
     }
     if (error) {
       setStatus("error");
