@@ -26,7 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { appendLeadToSheet } from "@/lib/leads-sheet.functions";
-import { getAdName, getTrafficSource } from "@/lib/traffic-source";
+import { getAdName, getLeadAttribution, getTrafficSource } from "@/lib/traffic-source";
 import { sendLeadToZapier } from "@/lib/zapier";
 import { createLeadEventId } from "@/lib/meta-pixel";
 import amazonLogo from "@/assets/capec/amazon-logo.png";
@@ -186,6 +186,7 @@ export function HeroQuizCard() {
     // rather than blocking progress earlier in the funnel.
     const result = evaluateQualification(answers);
     setStatus("submitting");
+    const attribution = getLeadAttribution();
     const leadRow = {
       brand_name: answers.businessName.trim(),
       business_country: answers.businessCountry,
@@ -202,6 +203,8 @@ export function HeroQuizCard() {
       lead_stage: result.qualified ? QUALIFIED_STAGE : NOT_QUALIFIED_STAGE,
       source_slug: "capec",
       offer: "first-deal-discount",
+      // First-touch UTMs from the ad landing (the quiz card used to drop these entirely).
+      ...attribution.db,
     };
     const { error } = await supabase.from("leads").insert(leadRow);
     // Shared with the pixel Lead on /thank-you so Meta can dedupe it against the Zapier/CAPI Lead.
@@ -210,8 +213,21 @@ export function HeroQuizCard() {
     // has a real "Qualified" column, and the sheet-sync function also uses lead_stage to route this
     // row to the right tab (Sheet1 vs NonQualified) — see leads-sheet.functions.ts.
     if (!error) {
-      void appendLeadToSheet({ data: { ...leadRow, qualified: result.qualified ? "Yes" : "No", traffic_source: getTrafficSource(), ad_name: getAdName() || null } }).catch(() => {});
-      sendLeadToZapier({ ...leadRow, qualified: result.qualified ? "Yes" : "No", event_id: eventId });
+      void appendLeadToSheet({
+        data: {
+          ...leadRow,
+          ...attribution.sheet,
+          qualified: result.qualified ? "Yes" : "No",
+          traffic_source: getTrafficSource(),
+          ad_name: getAdName() || null,
+        },
+      }).catch(() => {});
+      sendLeadToZapier({
+        ...leadRow,
+        ...attribution.zapier,
+        qualified: result.qualified ? "Yes" : "No",
+        event_id: eventId,
+      });
     }
     if (error) {
       setStatus("error");
