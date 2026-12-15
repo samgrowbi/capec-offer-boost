@@ -15,7 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { initMetaPixel } from "@/lib/meta-pixel";
 import { initLinkedInInsight } from "@/lib/linkedin-insight";
 import { initClarity } from "@/lib/clarity";
-import { captureAdName, captureTrafficSource } from "@/lib/traffic-source";
+import { captureAdName, captureAttribution, captureTrafficSource } from "@/lib/traffic-source";
 
 function NotFoundComponent() {
   return (
@@ -143,6 +143,7 @@ function RootComponent() {
     initClarity();
     captureTrafficSource();
     captureAdName();
+    captureAttribution();
   }, []);
 
   return (
